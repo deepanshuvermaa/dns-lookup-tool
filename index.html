@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DNS Lookup</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Poppins',sans-serif;background:#fff;color:#111;line-height:1.6}
+.container{max-width:720px;margin:0 auto;padding:0 24px}
+/* Hero */
+.hero{padding:80px 0 48px;text-align:center}
+.hero h1{font-size:2rem;font-weight:600;margin-bottom:12px}
+.hero p{color:#555;font-size:1rem;max-width:520px;margin:0 auto}
+/* Tool */
+.tool{padding:32px 0 80px}
+.card{border:1px solid #e5e5e5;border-radius:12px;padding:24px;margin-bottom:24px}
+.card h2{font-size:1rem;font-weight:600;margin-bottom:16px}
+.row{display:flex;gap:12px;margin-bottom:12px}
+input,select,textarea{font-family:inherit;font-size:.875rem;padding:10px 14px;border:1px solid #e5e5e5;border-radius:8px;outline:none;transition:border .2s}
+input:focus,select:focus,textarea:focus{border-color:#111}
+input[type="text"]{flex:1}
+select{min-width:100px}
+textarea{width:100%;resize:vertical;min-height:80px}
+button{font-family:inherit;font-size:.875rem;font-weight:500;padding:10px 20px;border:none;border-radius:8px;background:#111;color:#fff;cursor:pointer;transition:opacity .2s}
+button:hover{opacity:.85}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #111;outline-offset:2px}
+.tabs{display:flex;gap:0;margin-bottom:16px;border-bottom:1px solid #e5e5e5}
+.tab{padding:8px 16px;font-size:.875rem;cursor:pointer;border:none;background:none;font-family:inherit;color:#777;border-bottom:2px solid transparent;transition:color .2s}
+.tab.active{color:#111;border-bottom-color:#111}
+.hint{font-size:.75rem;color:#888;margin-top:4px}
+/* Results */
+#results{margin-top:24px}
+.domain-section{border:1px solid #e5e5e5;border-radius:10px;margin-bottom:12px;overflow:hidden}
+.domain-header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;cursor:pointer;user-select:none;font-weight:500;font-size:.875rem}
+.domain-header:hover{background:#fafafa}
+.domain-header .arrow{transition:transform .2s;font-size:.75rem}
+.domain-header .arrow.open{transform:rotate(90deg)}
+.domain-body{padding:0 18px 14px;display:none}
+.domain-body.open{display:block}
+.meta{font-size:.75rem;color:#888;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+th{text-align:left;padding:8px 6px;border-bottom:1px solid #e5e5e5;color:#555;font-weight:500}
+td{padding:8px 6px;border-bottom:1px solid #f0f0f0;word-break:break-all}
+.copy-btn{background:none;border:1px solid #e5e5e5;border-radius:6px;padding:4px 8px;font-size:.7rem;color:#555;cursor:pointer}
+.copy-btn:hover{border-color:#111;color:#111}
+.error-msg{color:#d00;font-size:.8rem;padding:8px 0}
+/* Skeleton */
+.skeleton{margin-top:24px}
+.skel-row{height:14px;background:#f0f0f0;border-radius:6px;margin-bottom:10px;animation:pulse 1.2s infinite}
+.skel-row:nth-child(2){width:80%}
+.skel-row:nth-child(3){width:60%}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</head>
+<body>
+<div class="container">
+  <section class="hero">
+    <h1>DNS Lookup</h1>
+    <p>Query DNS records for any domain instantly using Cloudflare's DNS-over-HTTPS. Supports A, AAAA, CNAME, MX, TXT, NS, and SOA records.</p>
+  </section>
+  <section class="tool">
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="single">Single</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="bulk">Bulk</button>
+      </div>
+      <div id="tab-single">
+        <div class="row">
+          <input type="text" id="domain" placeholder="example.com" aria-label="Domain name">
+          <select id="type" aria-label="Record type">
+            <option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>TXT</option><option>NS</option><option>SOA</option>
+          </select>
+          <button id="lookup-btn">Lookup</button>
+        </div>
+      </div>
+      <div id="tab-bulk" style="display:none">
+        <textarea id="domains" placeholder="Enter domains, one per line (max 10)" aria-label="Bulk domains"></textarea>
+        <div class="hint">One domain per line, maximum 10</div>
+        <div class="row" style="margin-top:12px">
+          <select id="type-bulk" aria-label="Record type">
+            <option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>TXT</option><option>NS</option><option>SOA</option>
+          </select>
+          <button id="bulk-btn">Lookup All</button>
+        </div>
+      </div>
+    </div>
+    <div id="loading" class="skeleton" style="display:none">
+      <div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>
+    </div>
+    <div id="results"></div>
+  </section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const TYPE_MAP = {1:'A',2:'NS',5:'CNAME',6:'SOA',15:'MX',16:'TXT',28:'AAAA'};
+
+// Tabs
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected','false'); });
+  t.classList.add('active'); t.setAttribute('aria-selected','true');
+  $('#tab-single').style.display = t.dataset.tab === 'single' ? '' : 'none';
+  $('#tab-bulk').style.display = t.dataset.tab === 'bulk' ? '' : 'none';
+}));
+
+async function query(domain, type) {
+  const start = performance.now();
+  const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`, {
+    headers: { 'Accept': 'application/dns-json' }
+  });
+  const data = await res.json();
+  const time = Math.round(performance.now() - start);
+  return { data, time };
+}
+
+function renderSection(domain, type, result) {
+  const sec = document.createElement('div');
+  sec.className = 'domain-section';
+  const { data, time } = result;
+  let body = '';
+  if (data.Status === 3) {
+    body = `<p class="error-msg">NXDOMAIN — domain does not exist.</p>`;
+  } else if (!data.Answer || data.Answer.length === 0) {
+    body = `<p class="error-msg">No ${type} records found.</p>`;
+  } else {
+    body = `<table><tr><th>Name</th><th>Type</th><th>TTL</th><th>Value</th><th></th></tr>` +
+      data.Answer.map((r, i) => `<tr><td>${r.name}</td><td>${TYPE_MAP[r.type]||r.type}</td><td>${r.TTL}s</td><td>${r.data}</td><td><button class="copy-btn" data-val="${r.name} ${TYPE_MAP[r.type]||r.type} ${r.TTL} ${r.data}">Copy</button></td></tr>`).join('') + '</table>';
+  }
+  sec.innerHTML = `<div class="domain-header" tabindex="0" aria-expanded="true"><span>${domain} — ${type}</span><span class="arrow open">▶</span></div><div class="domain-body open"><p class="meta">Response time: ${time}ms</p>${body}</div>`;
+  sec.querySelector('.domain-header').addEventListener('click', toggleSection);
+  sec.querySelector('.domain-header').addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleSection.call(sec.querySelector('.domain-header'))} });
+  sec.querySelectorAll('.copy-btn').forEach(b => b.addEventListener('click', () => {
+    navigator.clipboard.writeText(b.dataset.val);
+    b.textContent = 'Copied!'; setTimeout(() => b.textContent = 'Copy', 1200);
+  }));
+  return sec;
+}
+
+function toggleSection() {
+  const body = this.nextElementSibling;
+  const arrow = this.querySelector('.arrow');
+  const open = body.classList.toggle('open');
+  arrow.classList.toggle('open', open);
+  this.setAttribute('aria-expanded', open);
+}
+
+function showLoading(v) { $('#loading').style.display = v ? '' : 'none'; }
+
+$('#lookup-btn').addEventListener('click', async () => {
+  const domain = $('#domain').value.trim();
+  if (!domain) return;
+  const type = $('#type').value;
+  $('#results').innerHTML = ''; showLoading(true);
+  try {
+    const result = await query(domain, type);
+    showLoading(false);
+    $('#results').appendChild(renderSection(domain, type, result));
+  } catch(e) {
+    showLoading(false);
+    $('#results').innerHTML = `<p class="error-msg">Network error. Please try again.</p>`;
+  }
+});
+
+$('#domain').addEventListener('keydown', e => { if(e.key==='Enter') $('#lookup-btn').click(); });
+
+$('#bulk-btn').addEventListener('click', async () => {
+  const domains = $('#domains').value.split('\n').map(d=>d.trim()).filter(Boolean).slice(0,10);
+  if (!domains.length) return;
+  const type = $('#type-bulk').value;
+  $('#results').innerHTML = ''; showLoading(true);
+  for (const domain of domains) {
+    try {
+      const result = await query(domain, type);
+      $('#results').appendChild(renderSection(domain, type, result));
+    } catch(e) {
+      const sec = document.createElement('div');
+      sec.className = 'domain-section';
+      sec.innerHTML = `<div class="domain-header"><span>${domain} — ${type}</span><span class="arrow open">▶</span></div><div class="domain-body open"><p class="error-msg">Network error for ${domain}.</p></div>`;
+      $('#results').appendChild(sec);
+    }
+  }
+  showLoading(false);
+});
+</script>
+</body>
+</html>
